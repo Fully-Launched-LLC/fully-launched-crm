@@ -43,13 +43,21 @@ export function isForgotten(entry: Pick<TimeEntry, "clock_in" | "clock_out">, no
   );
 }
 
-// Management time only counts toward pay once an Admin approves it.
-export function countsTowardPay(entry: Pick<TimeEntry, "entry_type" | "approved_at">) {
-  return entry.entry_type !== "management" || entry.approved_at !== null;
+// Management time and manually added time (migration 045) count toward pay
+// only once an Admin approves them. Same rule as time_entries_net's
+// needs_approval / counts_toward_pay columns.
+type ApprovalFields = {
+  entry_type: string;
+  approved_at: string | null;
+  manual?: boolean;
+};
+
+export function needsApproval(entry: ApprovalFields) {
+  return (entry.entry_type === "management" || entry.manual === true) && entry.approved_at === null;
 }
 
-export function needsApproval(entry: Pick<TimeEntry, "entry_type" | "approved_at">) {
-  return entry.entry_type === "management" && entry.approved_at === null;
+export function countsTowardPay(entry: ApprovalFields) {
+  return !needsApproval(entry);
 }
 
 // Live net seconds for an open entry: elapsed minus deductions, floored at 0
@@ -131,13 +139,21 @@ export function shiftPayDate(date: PayDate, days: number): PayDate {
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 
+// A PAY_TIMEZONE wall-clock time ("HH:MM") on `date`, as an instant. In the
+// DST changes a nonexistent time (2:30 on the spring-forward day) lands an hour
+// earlier (1:30 CST) and a repeated one (1:30 on the fall-back day) is the first.
+export function payInstant(date: PayDate, time: string): Date {
+  const { y, m, d } = parsePayDate(date);
+  const [hh, mm] = time.split(":").map(Number);
+  const guess = Date.UTC(y, m - 1, d, hh, mm);
+  const first = guess - payOffsetMs(guess);
+  return new Date(guess - payOffsetMs(first));
+}
+
 // 00:00 in PAY_TIMEZONE on `date`, as an instant. Chicago's DST switches
 // happen at 2am, so midnight always exists exactly once.
 export function payMidnight(date: PayDate): Date {
-  const { y, m, d } = parsePayDate(date);
-  const guess = Date.UTC(y, m - 1, d);
-  const first = guess - payOffsetMs(guess);
-  return new Date(guess - payOffsetMs(first));
+  return payInstant(date, "00:00");
 }
 
 // Start of the current pay day, for "today" totals.
@@ -263,4 +279,86 @@ export function friendlyClockError(error: { code?: string; message: string }) {
     return `Say what you accomplished (at least ${ACCOMPLISHED_MIN_CHARS} characters).`;
   }
   return error.message;
+}
+
+// ---------------------------------------------------------------------------
+// Missed time (add_manual_time_entry, migration 045). The database enforces
+// every rule; checkManualEntry mirrors them so the form can say what's wrong
+// before sending, with the same wording.
+
+export const MANUAL_MAX_HOURS = 16;
+// Non-Admins can add missed time for days back to today minus this many.
+export const MANUAL_MAX_DAYS_BACK = 14;
+
+export type ManualEntryInput = {
+  date: string; // PayDate, America/Chicago
+  start: string; // "HH:MM", America/Chicago
+  end: string; // "HH:MM", America/Chicago
+  accomplished: string;
+  reason: string;
+};
+
+export type ManualEntryCheck =
+  | { ok: true; clockIn: Date; clockOut: Date; minutes: number }
+  | { ok: false; error: string };
+
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+// Earliest date a non-Admin may pick.
+export function manualEarliestDate(today: PayDate = payDateOf()): PayDate {
+  return shiftPayDate(today, -MANUAL_MAX_DAYS_BACK);
+}
+
+// The instants a date + start/end (Central) mean, or null if incomplete.
+// minutes can be zero or negative (end not after start).
+export function manualRange(date: string, start: string, end: string) {
+  if (!isPayDate(date) || !TIME_RE.test(start) || !TIME_RE.test(end)) return null;
+  const clockIn = payInstant(date, start);
+  const clockOut = payInstant(date, end);
+  return { clockIn, clockOut, minutes: Math.round((clockOut.getTime() - clockIn.getTime()) / 60_000) };
+}
+
+export function checkManualEntry(
+  input: ManualEntryInput,
+  opts: { isAdmin: boolean; now?: number }
+): ManualEntryCheck {
+  const now = opts.now ?? Date.now();
+  if (!isPayDate(input.date)) return { ok: false, error: "Pick a date." };
+  if (!TIME_RE.test(input.start) || !TIME_RE.test(input.end)) {
+    return { ok: false, error: "Start and end times are required." };
+  }
+  const { clockIn, clockOut, minutes } = manualRange(input.date, input.start, input.end)!;
+  if (minutes <= 0) {
+    return {
+      ok: false,
+      error:
+        "The end time must be after the start time. For time past midnight, add the rest as a second entry on the next day.",
+    };
+  }
+  if (minutes > MANUAL_MAX_HOURS * 60) {
+    return {
+      ok: false,
+      error: `That's longer than ${MANUAL_MAX_HOURS} hours. One entry can be at most ${MANUAL_MAX_HOURS} hours.`,
+    };
+  }
+  if (clockOut.getTime() > now) {
+    return {
+      ok: false,
+      error: "Missed time has to be in the past. To track time from now on, clock in.",
+    };
+  }
+  if (!opts.isAdmin && input.date < manualEarliestDate(payDateOf(now))) {
+    return {
+      ok: false,
+      error: `That's more than ${MANUAL_MAX_DAYS_BACK} days ago. Ask an Admin to add it.`,
+    };
+  }
+  if (!isValidAccomplished(input.accomplished)) {
+    return {
+      ok: false,
+      error: `Say what you accomplished (at least ${ACCOMPLISHED_MIN_CHARS} characters).`,
+    };
+  }
+  if (!input.reason.trim()) return { ok: false, error: "Give a reason for adding this time." };
+  return { ok: true, clockIn, clockOut, minutes };
 }

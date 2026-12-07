@@ -4,6 +4,7 @@
 // timezone; the caller passes `today`).
 
 import type { Stage } from "@/lib/theme";
+import { countsTowardPay } from "@/lib/timeclock";
 
 // ---------------------------------------------------------------------------
 // Input shapes (the columns Finance reads)
@@ -43,6 +44,7 @@ export type FinanceTimeEntry = {
   clock_in: string;
   clock_out: string | null;
   approved_at: string | null;
+  manual?: boolean;
   net_minutes: number;
 };
 
@@ -164,8 +166,8 @@ export function collectedByProject(txs: FinanceTransaction[]) {
   return map;
 }
 
-// Hours that count toward pay (project entries always, management once
-// approved), closed entries only, by project. Optionally limited to entries
+// Hours that count toward pay (management and manually added entries only
+// once approved, see countsTowardPay), closed entries only, by project. Optionally limited to entries
 // clocked in during `period`.
 export function approvedHoursByProject(
   entries: FinanceTimeEntry[],
@@ -174,7 +176,7 @@ export function approvedHoursByProject(
   const map = new Map<string, number>();
   for (const e of entries) {
     if (!e.project_id || e.clock_out === null) continue;
-    if (e.entry_type === "management" && e.approved_at === null) continue;
+    if (!countsTowardPay(e)) continue;
     if (period && !inPeriod(e.clock_in, period)) continue;
     map.set(e.project_id, (map.get(e.project_id) ?? 0) + e.net_minutes / 60);
   }

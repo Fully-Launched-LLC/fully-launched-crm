@@ -7,6 +7,7 @@ import { BRANCH_SLUGS, branchLabel, type BranchSlug } from "@/lib/branches";
 import NavClock from "@/components/clock/NavClock";
 import UndoToast from "@/components/clock/UndoToast";
 import ClockOutDialog from "@/components/clock/ClockOutDialog";
+import MissedTimeDialog from "@/components/clock/MissedTimeDialog";
 import { useTimeClock } from "@/components/clock/useTimeClock";
 import { useDueFollowUps } from "@/components/sales/useDueFollowUps";
 import { useAwaitingCountersign } from "@/components/deals/useAwaitingCountersign";
@@ -300,6 +301,7 @@ export default function TopNav({
       )}
       <UndoToast clock={clock} />
       <ClockOutDialog clock={clock} />
+      <MissedTimeDialog clock={clock} isAdmin={isAdmin} />
     </nav>
   );
 }

@@ -28,7 +28,7 @@ export default async function FinancePage() {
     supabase.from("transactions").select("id, project_id, amount, date, payer, payee, notes").order("date", { ascending: false }),
     supabase
       .from("time_entries_net")
-      .select("project_id, entry_type, clock_in, clock_out, approved_at, net_minutes")
+      .select("project_id, entry_type, clock_in, clock_out, approved_at, manual, net_minutes")
       .not("project_id", "is", null),
     supabase.from("expenses").select("*").order("created_at"),
     supabase.from("deal_settings").select("*").maybeSingle(),

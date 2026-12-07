@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   DEFAULT_FINANCE_SETTINGS,
+  approvedHoursByProject,
   buildPnL,
   collectionMismatches,
   computeFinance,
@@ -232,4 +233,15 @@ test("settings row fallbacks", () => {
   const s = financeSettingsFrom({ project_hourly_rate: 60, commission_pct: 10 });
   assert.equal(s.assumed_labor_pct, 32.5);
   assert.equal(s.stage_probability.Signed, 90);
+});
+
+test("approvedHoursByProject: manual and management time count only once approved", () => {
+  const at = { clock_in: "2026-10-03T15:00:00Z", clock_out: "2026-10-03T16:00:00Z", net_minutes: 60 };
+  const hours = approvedHoursByProject([
+    { ...at, project_id: "p", entry_type: "project", approved_at: null },
+    { ...at, project_id: "p", entry_type: "project", approved_at: null, manual: true },
+    { ...at, project_id: "p", entry_type: "sales", approved_at: "2026-10-04T00:00:00Z", manual: true },
+    { ...at, project_id: "p", entry_type: "management", approved_at: null },
+  ]);
+  assert.equal(hours.get("p"), 2);
 });

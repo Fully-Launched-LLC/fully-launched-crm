@@ -122,13 +122,15 @@ export const CALL_STATUS_COLORS: Record<
 // Time clock status pills (Timesheets, /clock). Same pastel pattern as the
 // stage badges. "Forgot to clock out?" uses the overdue red.
 export const TIME_STATUS_COLORS: Record<
-  "Open" | "Forgot to clock out?" | "Pending approval" | "Approved",
+  "Open" | "Forgot to clock out?" | "Needs approval" | "Approved" | "Manual",
   string
 > = {
   Open: "bg-amber-50 text-amber-700 border border-amber-200",
   "Forgot to clock out?": "bg-red-50 text-red-700 border border-red-200",
-  "Pending approval": "bg-indigo-50 text-indigo-700 border border-indigo-200",
+  "Needs approval": "bg-indigo-50 text-indigo-700 border border-indigo-200",
   Approved: "bg-green-50 text-green-700 border border-green-200",
+  // Added with "Add missed time" (migration 045), shown next to the status.
+  Manual: "bg-neutral-100 text-neutral-700 border border-neutral-300",
 };
 
 // Stages that no longer count as "active" for overdue-date highlighting.

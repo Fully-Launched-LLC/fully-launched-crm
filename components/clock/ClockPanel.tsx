@@ -4,6 +4,7 @@ import Link from "next/link";
 import ClockInForm from "@/components/clock/ClockInForm";
 import UndoToast from "@/components/clock/UndoToast";
 import ClockOutDialog from "@/components/clock/ClockOutDialog";
+import MissedTimeDialog from "@/components/clock/MissedTimeDialog";
 import { useTimeClock } from "@/components/clock/useTimeClock";
 import {
   DISTRACTED_MINUTES,
@@ -18,9 +19,11 @@ import {
 export default function ClockPanel({
   memberId,
   memberName,
+  isAdmin,
 }: {
   memberId: string;
   memberName: string;
+  isAdmin: boolean;
 }) {
   const clock = useTimeClock(memberId);
   const entry = clock.openEntry;
@@ -87,6 +90,16 @@ export default function ClockPanel({
             {clock.error}
           </p>
         )}
+
+        {clock.loaded && (
+          <button
+            type="button"
+            onClick={clock.openMissedTime}
+            className="mt-3 w-full text-center text-xs text-neutral-500 hover:text-foreground"
+          >
+            Forgot to clock in? Add missed time
+          </button>
+        )}
       </main>
 
       <footer className="flex justify-between border-t border-neutral-200 pt-2 text-xs text-neutral-500">
@@ -98,6 +111,7 @@ export default function ClockPanel({
 
       <UndoToast clock={clock} />
       <ClockOutDialog clock={clock} />
+      <MissedTimeDialog clock={clock} isAdmin={isAdmin} />
     </div>
   );
 }

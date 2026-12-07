@@ -33,6 +33,8 @@ export function useTimeClock(memberId: string | null) {
   // The "What did you accomplish?" dialog. One per clock state, so the nav's
   // desktop and mobile controls share it.
   const [clockOutOpen, setClockOutOpen] = useState(false);
+  // "Add missed time" dialog; same one-per-clock-state rule.
+  const [missedOpen, setMissedOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -231,6 +233,11 @@ export function useTimeClock(memberId: string | null) {
       setClockOutOpen(true);
     },
     closeClockOut: () => setClockOutOpen(false),
+    memberId,
+    refresh,
+    missedOpen,
+    openMissedTime: () => setMissedOpen(true),
+    closeMissedTime: () => setMissedOpen(false),
     gotDistracted,
     undoDeduction,
     dismissUndo,

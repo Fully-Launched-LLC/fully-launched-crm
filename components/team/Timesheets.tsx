@@ -33,6 +33,7 @@ import type {
   TimeEntryType,
 } from "@/lib/types";
 import EditTimeEntryDialog from "@/components/team/EditTimeEntryDialog";
+import AddMissedTimeDialog from "@/components/clock/AddMissedTimeDialog";
 import AccomplishedDialog from "@/components/clock/AccomplishedDialog";
 import { isArchived } from "@/lib/team";
 
@@ -41,13 +42,24 @@ type Status = keyof typeof TIME_STATUS_COLORS;
 function entryStatus(e: TimeEntryNet, now: number): Status | null {
   if (isForgotten(e, now)) return "Forgot to clock out?";
   if (e.clock_out === null) return "Open";
-  if (e.entry_type !== "management") return null;
-  return e.approved_at ? "Approved" : "Pending approval";
+  // Management and manually added entries need an Admin's approval.
+  if (e.entry_type !== "management" && !e.manual) return null;
+  return e.approved_at ? "Approved" : "Needs approval";
 }
 
+const noMinutes = (): Record<TimeEntryType, number> => ({
+  project: 0,
+  management: 0,
+  sales: 0,
+  internal: 0,
+});
+
 type Summary = {
+  // Approved time only (countsTowardPay).
   byType: Record<TimeEntryType, number>;
-  pendingManagement: number;
+  // Waiting for approval, by type; not in byType or total.
+  pendingByType: Record<TimeEntryType, number>;
+  pendingManual: number;
   deductionCount: number;
   adjustmentMinutes: number;
   total: number;
@@ -55,8 +67,9 @@ type Summary = {
 
 function summarize(entries: TimeEntryNet[]): Summary {
   const s: Summary = {
-    byType: { project: 0, management: 0, sales: 0, internal: 0 },
-    pendingManagement: 0,
+    byType: noMinutes(),
+    pendingByType: noMinutes(),
+    pendingManual: 0,
     deductionCount: 0,
     adjustmentMinutes: 0,
     total: 0,
@@ -68,7 +81,8 @@ function summarize(entries: TimeEntryNet[]): Summary {
       s.byType[e.entry_type] += e.net_minutes;
       s.total += e.net_minutes;
     } else {
-      s.pendingManagement += e.net_minutes;
+      s.pendingByType[e.entry_type] += e.net_minutes;
+      if (e.manual) s.pendingManual += e.net_minutes;
     }
   }
   return s;
@@ -125,6 +139,7 @@ export default function Timesheets({
   const [noteSaving, setNoteSaving] = useState(false);
   const [noteError, setNoteError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [addingMissed, setAddingMissed] = useState(false);
   // Shows the date pickers even when the range matches a preset.
   const [customOpen, setCustomOpen] = useState(false);
 
@@ -268,7 +283,9 @@ export default function Timesheets({
   // One entry: its row plus the accomplishment note underneath.
   function entryRows(e: TimeEntryNet, opts: { showPerson: boolean; showDate: boolean }) {
     const status = entryStatus(e, now);
-    const entryEdits = edits.get(e.id) ?? [];
+    const allEdits = edits.get(e.id) ?? [];
+    const entryEdits = allEdits.filter((ed) => ed.field !== "manual_add");
+    const added = allEdits.find((ed) => ed.field === "manual_add");
     const flagged = status === "Forgot to clock out?";
     const tint = flagged ? "bg-red-50" : e.clock_out === null ? "bg-amber-50/60" : "";
     const colCount = entryHeaders.length + (opts.showPerson ? 1 : 0) + (opts.showDate ? 1 : 0);
@@ -307,6 +324,14 @@ export default function Timesheets({
           </td>
           <td className="px-3 pt-2">
             <div className="flex flex-wrap items-center gap-1">
+              {e.manual && (
+                <span
+                  title={e.manual_reason ?? undefined}
+                  className={`whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-medium ${TIME_STATUS_COLORS.Manual}`}
+                >
+                  Manual
+                </span>
+              )}
               {status && (
                 <span
                   className={`whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-medium ${TIME_STATUS_COLORS[status]}`}
@@ -354,6 +379,14 @@ export default function Timesheets({
         </tr>
         <tr className={`border-b border-neutral-100 ${tint}`}>
           <td colSpan={colCount} className="px-3 pb-2 pt-1 text-sm">
+            {e.manual && (
+              <p className="text-xs text-neutral-500">
+                Added manually
+                {added?.edited_by && ` by ${membersById.get(added.edited_by) ?? "Unknown"}`}
+                {added && ` on ${dayFmt.format(new Date(added.edited_at))}`}
+                {e.manual_reason && `: ${e.manual_reason}`}
+              </p>
+            )}
             {e.accomplished ? (
               <div className="flex items-start gap-2">
                 <button
@@ -480,6 +513,15 @@ export default function Timesheets({
             : `${formatPayDate(range.from)} to ${formatPayDate(range.to, { year: "numeric" })}`}
         </span>
         {loading && <span className="text-sm text-neutral-400">Loading...</span>}
+        {currentMemberId && (
+          <button
+            type="button"
+            onClick={() => setAddingMissed(true)}
+            className="ml-auto rounded-md border border-neutral-300 px-3 py-1 text-sm font-medium text-neutral-700 hover:bg-neutral-50"
+          >
+            Add missed time
+          </button>
+        )}
       </div>
 
       {error && (
@@ -611,9 +653,15 @@ export default function Timesheets({
           </tfoot>
         </table>
       </div>
+      {grandTotal.pendingManual > 0 && (
+        <p className="rounded-md bg-indigo-50 px-3 py-2 text-sm text-indigo-700">
+          {formatMinutes(grandTotal.pendingManual)} of manually added time is waiting for
+          approval and isn&apos;t in these totals.
+        </p>
+      )}
       <p className="text-xs text-neutral-500">
-        Totals are net of deductions and only include time that counts toward pay.
-        Pending management time is shown separately until approved. Days and ranges are
+        Totals are net of deductions and only include approved time: management and
+        manually added time are shown as pending until an Admin approves them. Days and ranges are
         Central time ({PAY_TIMEZONE}) for everyone; an entry counts on the day it was
         clocked in. Times are shown in your timezone.
       </p>
@@ -625,6 +673,18 @@ export default function Timesheets({
           onClose={() => setEditing(null)}
           onSaved={async () => {
             setEditing(null);
+            await load();
+          }}
+        />
+      )}
+
+      {addingMissed && currentMemberId && (
+        <AddMissedTimeDialog
+          currentMemberId={currentMemberId}
+          isAdmin={isAdmin}
+          onClose={() => setAddingMissed(false)}
+          onSaved={async () => {
+            setAddingMissed(false);
             await load();
           }}
         />
@@ -653,9 +713,9 @@ function SummaryCells({ s, empty }: { s: Summary; empty: boolean }) {
       {ENTRY_TYPES.map((t) => (
         <td key={t} className="px-3 py-2 tabular-nums text-neutral-700">
           {s.byType[t] ? formatMinutes(s.byType[t]) : ""}
-          {t === "management" && s.pendingManagement > 0 && (
+          {s.pendingByType[t] > 0 && (
             <span className="block text-xs text-indigo-700">
-              +{formatMinutes(s.pendingManagement)} pending
+              +{formatMinutes(s.pendingByType[t])} pending
             </span>
           )}
         </td>

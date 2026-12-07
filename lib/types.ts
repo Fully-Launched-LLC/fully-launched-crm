@@ -176,6 +176,10 @@ export type TimeEntry = {
   note: string | null;
   // "What did you accomplish?", required once clocked out (migration 015).
   accomplished: string | null;
+  // Added after the fact with add_manual_time_entry (migration 045); needs
+  // Admin approval to count toward pay unless an Admin added it.
+  manual: boolean;
+  manual_reason: string | null;
   approved_by: string | null;
   approved_at: string | null;
   created_at: string;
@@ -186,12 +190,16 @@ export type TimeEntryNet = TimeEntry & {
   adjustment_minutes: number;
   deduction_count: number;
   net_minutes: number;
+  // Pay rule (migration 045): management or manual entries need approval.
+  needs_approval: boolean;
+  counts_toward_pay: boolean;
 };
 
 export type TimeEntryEdit = {
   id: string;
   time_entry_id: string;
-  field: "clock_in" | "clock_out";
+  // manual_add: old_value = start, new_value = end of the added time.
+  field: "clock_in" | "clock_out" | "manual_add";
   old_value: string | null;
   new_value: string | null;
   reason: string;

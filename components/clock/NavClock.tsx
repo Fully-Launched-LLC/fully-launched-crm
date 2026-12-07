@@ -139,13 +139,21 @@ export default function NavClock({ clock }: { clock: TimeClock }) {
             {clock.error}
           </p>
         )}
-        <Link
-          href="/clock"
-          onClick={close}
-          className="mt-3 block text-xs text-neutral-500 hover:text-foreground"
-        >
-          Open the clock window
-        </Link>
+        <div className="mt-3 flex items-center justify-between gap-2 text-xs text-neutral-500">
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              clock.openMissedTime();
+            }}
+            className="hover:text-foreground"
+          >
+            Add missed time
+          </button>
+          <Link href="/clock" onClick={close} className="hover:text-foreground">
+            Open the clock window
+          </Link>
+        </div>
       </Popover>
 
       {/* Errors from the inline buttons, when the panel is closed. */}

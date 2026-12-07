@@ -19,5 +19,11 @@ export default async function ClockPage() {
     );
   }
 
-  return <ClockPanel memberId={teamMember.id} memberName={teamMember.name} />;
+  return (
+    <ClockPanel
+      memberId={teamMember.id}
+      memberName={teamMember.name}
+      isAdmin={teamMember.role === "Admin"}
+    />
+  );
 }

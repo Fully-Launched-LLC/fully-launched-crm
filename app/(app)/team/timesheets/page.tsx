@@ -28,8 +28,8 @@ export default async function TimesheetsPage({
     <div className="p-8">
       <h1 className="text-2xl font-semibold text-foreground">Team</h1>
       <p className="mt-1 text-sm text-neutral-500">
-        Clocked time by person and type. Management time counts toward pay once
-        an Admin approves it.
+        Clocked time by person and type. Management time and manually added
+        time count toward pay once an Admin approves them.
       </p>
 
       <TeamTabs showFinance={canSeeFinance} />
