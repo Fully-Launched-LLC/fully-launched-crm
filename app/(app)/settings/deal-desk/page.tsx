@@ -4,6 +4,8 @@ import { getCurrentTeamMember } from "@/lib/auth";
 import type { DealSettings } from "@/lib/deals/types";
 import { driveHealth } from "@/lib/deals/google";
 import DealDeskSettings from "@/components/settings/DealDeskSettings";
+import PayoutSettingsForm from "@/components/settings/PayoutSettingsForm";
+import { settingsFrom, type PayoutSettings } from "@/lib/payouts";
 
 const docLink = (id: string | undefined) => (id ? `https://docs.google.com/document/d/${id}/edit` : null);
 
@@ -13,15 +15,16 @@ export default async function DealDeskSettingsPage() {
   if (me?.role !== "Admin") redirect("/dashboard");
 
   const supabase = createClient();
-  const [{ data }, health] = await Promise.all([
+  const [{ data }, { data: payout }, health] = await Promise.all([
     supabase.from("deal_settings").select("*").eq("id", true).maybeSingle(),
+    supabase.from("payout_settings").select("cadence, biweekly_anchor, commission_start_date").maybeSingle(),
     driveHealth().catch((e) => [{ label: "Google", ok: false, detail: e instanceof Error ? e.message : String(e) }]),
   ]);
 
   return (
     <div className="mx-auto max-w-3xl p-8">
       <h1 className="text-2xl font-semibold text-foreground">Settings</h1>
-      <p className="mt-1 text-sm text-neutral-500">Deal Desk. Admin only.</p>
+      <p className="mt-1 text-sm text-neutral-500">Deal Desk and Payouts. Admin only.</p>
       <div className="mt-6">
         <DealDeskSettings
           initial={(data ?? null) as DealSettings | null}
@@ -30,6 +33,12 @@ export default async function DealDeskSettingsPage() {
             { label: "CRM Master Proposal", url: docLink(process.env.GOOGLE_DOCS_PROPOSAL_TEMPLATE_ID) },
             { label: "CRM Master SOW", url: docLink(process.env.GOOGLE_DOCS_SOW_TEMPLATE_ID) },
           ]}
+        />
+      </div>
+      <div className="mt-6">
+        <PayoutSettingsForm
+          initial={settingsFrom(payout as Partial<PayoutSettings> | null)}
+          memberId={me.id}
         />
       </div>
       <section className="mt-6 rounded-lg border border-neutral-200 p-5">

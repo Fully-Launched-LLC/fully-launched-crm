@@ -13,9 +13,9 @@ type Field = {
 };
 
 const FIELDS: Field[] = [
-  { key: "project_hourly_rate", label: "Project hourly rate", hint: "Labor on the internal deal doc: est. project hours x this rate. Not set: margin shows as incomplete.", unit: "$/hr", nullable: true },
-  { key: "management_hourly_rate", label: "Management hourly rate", hint: "Approved management time (time clock, Phase 2 payouts). Not part of deal labor.", unit: "$/hr" },
-  { key: "commission_pct", label: "Sales commission", hint: "Of deal value, to the deal owner, accrued as cash is collected.", unit: "%" },
+  { key: "project_hourly_rate", label: "Project hourly rate", hint: "Labor on the internal deal doc (est. project hours x this rate), and Payouts for approved project hours. Not set: margin shows as incomplete and those hours aren't priced.", unit: "$/hr", nullable: true },
+  { key: "management_hourly_rate", label: "Management hourly rate", hint: "Payouts for approved management time. Not part of deal labor.", unit: "$/hr" },
+  { key: "commission_pct", label: "Sales commission", hint: "Deal docs: of deal value, to the deal owner. Payouts: of each client payment, to the signed deal's owner, else the project's salespeople.", unit: "%" },
   { key: "earn_up_pct", label: "Earn-up", hint: "Of deal value, to the earn-up pool, accrued as cash is collected.", unit: "%" },
   { key: "earn_up_ends", label: "Earn-up ends", hint: "Last month the earn-up pool applies.", unit: "date" },
   { key: "default_overage_rate", label: "Default overage rate", hint: "Suggested overage rate on line items.", unit: "$/hr" },
